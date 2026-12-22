@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin Panel - Tracker</title>
+  <link rel="icon" href="assets/images/sparklem.png" type="image/png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Metamorphous&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #1d3c4e;
+      color: #e2e8f0;
+      min-height: 100vh;
+      padding: 24px;
+    }
+    h1 { font-size: 1.75rem; margin-bottom: 8px; color: #f8fafc;font-family: 'Metamorphous', cursive; }
+    p { color:#df1111; font-family: 'Metamorphous', cursive; }
+    .subtitle { color: #94a3b8; margin-bottom: 24px; font-size: 0.95rem; }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 24px;
+      align-items: center;
+    }
+    button {
+      padding: 10px 18px;
+      border: none;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      cursor: pointer;
+      font-weight: 500;
+    }
+    .btn-primary { background: #0ea5e9; color: white; }
+    .btn-primary:hover { background: #0284c7; }
+    .btn-danger { background: #dc2626; color: white; }
+    .btn-danger:hover { background: #b91c1c; }
+    .btn-secondary { background: #334155; color: #e2e8f0; }
+    .btn-secondary:hover { background: #475569; }
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 12px;
+      margin-bottom: 28px;
+    }
+    .stat-card {
+      background: #1e293b;
+      border-radius: 12px;
+      padding: 16px;
+      border: 1px solid #334155;
+      text-align: center;
+    }
+    .stat-card .num { font-size: 1.8rem; font-weight: 700; color: #38bdf8; }
+    .stat-card .label { font-size: 0.8rem; color: #94a3b8; margin-top: 4px; }
+    .table-wrap {
+      overflow-x: auto;
+      background: #1e293b;
+      border-radius: 12px;
+      border: 1px solid #334155;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th, td { padding: 12px 14px; text-align: left; border-bottom: 1px solid #334155; }
+    th {
+      background: #0f172a;
+      color: #94a3b8;
+      font-weight: 600;
+      font-size: 0.8rem;
+      text-transform: uppercase;
+    }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: rgba(51, 65, 85, 0.4); }
+    .badge {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+    }
+    .badge-open { background: #065f46; color: #6ee7b7; }
+    .badge-close { background: #7f1d1d; color: #fca5a5; }
+    .badge-auto { background: #7c2d12; color: #fdba74; }
+    .badge-answer { background: #1e3a8a; color: #93c5fd; }
+    .badge-no { background: #4c1d95; color: #c4b5fd; }
+    .empty { text-align: center; padding: 48px 20px; color: #64748b; }
+    .filter-row { display: flex; gap: 10px; margin-bottom: 16px; flex-wrap: wrap; }
+    select {
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1px solid #334155;
+      background: #1e293b;
+      color: #e2e8f0;
+      font-size: 0.9rem;
+    }
+    .conn { font-size: 0.85rem; margin-bottom: 16px; color: #64748b; }
+    .conn.ok { color: #4ade80; }
+    .conn.err { color: #f87171; }
+  </style>
+</head>
+<body>
+  <h1>Admin Panel</h1>
+  <p class="subtitle">Dont click on (Export json & export csv button) !!!!</p>
+
+  <div class="conn" id="connStatus">Connecting...</div>
+
+  <div class="toolbar">
+    <button class="btn-primary" onclick="loadData()">Refresh Data</button>
+    <button class="btn-secondary" onclick="exportJSON()">Export JSON</button>
+    <button class="btn-secondary" onclick="exportCSV()">Export CSV</button>
+    <button class="btn-danger" onclick="clearAll()">Clear All Records</button>
+  </div>
+
+  <div class="stats" id="stats"></div>
+
+  <div class="filter-row">
+    <select id="filterType" onchange="renderTable()">
+      <option value="ALL">All Types</option>
+      <option value="OPEN">Open</option>
+      <option value="CLOSE">Close</option>
+      <option value="AUTO_CLOSE">Auto Close (6 PM)</option>
+      <option value="ANSWER">Answer</option>
+      <option value="NO_ANSWER">No Answer</option>
+    </select>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Type</th>
+          <th>Session ID</th>
+          <th>Time</th>
+          <th>Question / Details</th>
+          <th>Answer</th>
+        </tr>
+      </thead>
+      <tbody id="tableBody">
+        <tr><td colspan="6" class="empty">Loading...</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <script type="module">
+    import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+
+    const SUPABASE_URL = 'https://ecwbahdtjhvjzcmppmbg.supabase.co';
+    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVjd2JhaGR0amh2anpjbXBwbWJnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTEzNjM1NDAsImV4cCI6MjEwNjkzOTU0MH0.HZrDVi3swkFDqZVA6qEmo5lWz3XJXGVE0Ezhfe-Gcic';
+
+    const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    let allRecords = [];
+
+    function setConnStatus(msg, ok) {
+      const el = document.getElementById('connStatus');
+      el.textContent = msg;
+      el.className = 'conn ' + (ok ? 'ok' : 'err');
+    }
+
+    async function loadData() {
+      try {
+        const { data, error } = await sb
+          .from('tracker_records')
+          .select('*')
+          .order('created_at', { ascending: false });
+
+        if (error) {
+          setConnStatus('Error: ' + error.message, false);
+          document.getElementById('tableBody').innerHTML = '<tr><td colspan="6" class="empty">Error loading data</td></tr>';
+          return;
+        }
+
+        allRecords = data || [];
+        setConnStatus('Connected • ' + allRecords.length + ' records', true);
+        renderStats();
+        renderTable();
+      } catch (err) {
+        setConnStatus('Connection failed', false);
+      }
+    }
+
+    function renderStats() {
+      const counts = { OPEN: 0, CLOSE: 0, AUTO_CLOSE: 0, ANSWER: 0, NO_ANSWER: 0 };
+      allRecords.forEach(r => {
+        if (counts[r.type] !== undefined) counts[r.type]++;
+      });
+
+      document.getElementById('stats').innerHTML = `
+        <div class="stat-card"><div class="num">${counts.OPEN}</div><div class="label">Opens</div></div>
+        <div class="stat-card"><div class="num">${counts.CLOSE}</div><div class="label">Closes</div></div>
+        <div class="stat-card"><div class="num">${counts.AUTO_CLOSE}</div><div class="label">Auto Close (6PM)</div></div>
+        <div class="stat-card"><div class="num">${counts.ANSWER}</div><div class="label">Answers</div></div>
+        <div class="stat-card"><div class="num">${counts.NO_ANSWER}</div><div class="label">No Answers</div></div>
+        <div class="stat-card"><div class="num">${allRecords.length}</div><div class="label">Total Events</div></div>
+      `;
+    }
+
+    function renderTable() {
+      const filter = document.getElementById('filterType').value;
+      const filtered = filter === 'ALL' ? allRecords : allRecords.filter(r => r.type === filter);
+      const tbody = document.getElementById('tableBody');
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" class="empty">No records found.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = filtered.map((r, i) => {
+        let badgeClass = 'badge-answer';
+        if (r.type === 'OPEN') badgeClass = 'badge-open';
+        else if (r.type === 'CLOSE') badgeClass = 'badge-close';
+        else if (r.type === 'AUTO_CLOSE') badgeClass = 'badge-auto';
+        else if (r.type === 'NO_ANSWER') badgeClass = 'badge-no';
+
+        const details = r.question || r.reason || '—';
+        const answer = r.answer || (['OPEN','CLOSE','AUTO_CLOSE'].includes(r.type) ? '—' : '');
+
+        return `
+          <tr>
+            <td>${filtered.length - i}</td>
+            <td><span class="badge ${badgeClass}">${r.type}</span></td>
+            <td>${r.session_id || '—'}</td>
+            <td>${r.display_time || r.timestamp || '—'}</td>
+            <td>${details}</td>
+            <td>${answer}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function exportJSON() {
+      const blob = new Blob([JSON.stringify(allRecords, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'tracker_records_' + new Date().toISOString().slice(0,10) + '.json';
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function exportCSV() {
+      if (allRecords.length === 0) { alert('No records to export'); return; }
+      const headers = ['type', 'session_id', 'timestamp', 'display_time', 'question', 'answer', 'reason', 'response_time_sec'];
+      const rows = allRecords.map(r => headers.map(h => {
+        const val = r[h] ?? '';
+        return '"' + String(val).replace(/"/g, '""') + '"';
+      }).join(','));
+      const csv = [headers.join(','), ...rows].join('\n');
+      const blob = new Blob([csv], { type: 'text/csv' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'tracker_records_' + new Date().toISOString().slice(0,10) + '.csv';
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    async function clearAll() {
+      if (!confirm('Are you sure you want to delete ALL records? This cannot be undone.')) return;
+      const { error } = await sb.from('tracker_records').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+      if (error) { alert('Delete failed: ' + error.message); return; }
+      loadData();
+    }
+
+    // Make functions available to the buttons
+    window.loadData = loadData;
+    window.exportJSON = exportJSON;
+    window.exportCSV = exportCSV;
+    window.clearAll = clearAll;
+    window.renderTable = renderTable;
+
+    loadData();
+    setInterval(loadData, 10000);
+  </script>
+</body>
+</html>
