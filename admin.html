@@ -398,8 +398,8 @@
                 // Show thumbnail + view link
                 const safeUrl = r.answer.replace(/"/g, "&quot;");
                 answerHtml = `
-              <img class="screenshot-thumb" src="${safeUrl}" alt="Screenshot" 
-                   onclick="openLightbox('${safeUrl}')" 
+              <img class="screenshot-thumb" src="${safeUrl}" alt="Screenshot"
+                   onclick="openLightbox('${safeUrl}')"
                    onerror="this.style.display='none'; this.nextElementSibling.textContent='Image failed to load';">
               <a class="screenshot-link" href="${safeUrl}" target="_blank" rel="noopener">Open full size ↗</a>
             `;
